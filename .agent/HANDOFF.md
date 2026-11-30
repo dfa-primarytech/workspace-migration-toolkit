@@ -1,5 +1,19 @@
 # Handoff
 
+- Agent: Claude Code (Claude Sonnet 5.5, platform/Publisher)
+- Date: 2026-11-30
+- Branch: `fix-arc-rotate-units`, based on main `f44e7bb`.
+- Objective: a Publisher quiz booklet (ticket 661258, `Main quiz booklet.pub`) was refused with "could be checked, but not prepared for Google Slides" (`plan_unavailable`).
+- Cause: the parser writes some arcs' rotation with a length unit (`librevenge:rotate` = "0.0000in"); `publisher_art._arc` did `float()` on it, raised, and the worker (which swallows plan errors) left no plan.
+- Fix: `publisher_art._degrees` reads the leading number, ignoring any unit; `_arc` uses it. Test: `test_an_arc_rotation_written_with_a_unit_is_still_an_angle`. Patch-notes entry added.
+- Checked live (working-tree code on the homelab): the booklet converts; all 32 files of the batch are in `Westcliffe 661258 converted`. Output looks rough on the pages seen (answer lines run through some questions, a white box over one question's text); only that file was looked at.
+- Unresolved: not deployed. Reports folder `Westcliffe 661258 converted - reports` is next to the output in the owner's Drive.
+- Next task: none claimed.
+
+---
+
+## Previous handoff
+
 - Agent: Claude Code (Claude Sonnet 5.5, platform/native)
 - Date: 2026-11-10
 - Branch: `claude/nostalgic-franklin-d08ebf`, based on main `c50039d`. PR #203.
@@ -22,20 +36,3 @@
 - Checks: 982 platform tests pass; Ruff, format, mypy clean. Not yet looked at in a browser.
 - Unresolved: not deployed. The reports folder `Newbald 658976 converted - reports` could not be trashed with the Drive connector (no permission); the owner removes it in Drive.
 - Next task: none claimed.
-
----
-
-## Previous handoff
-
-- Agent: Claude Code (Claude Sonnet 5.5, platform/Publisher)
-- Date: 2026-11-23
-- Branch: `badge-text-clear-of-pictures`, based on main `2f8947a`.
-- Objective: the visitor badges (ticket 658976) had the school logo drawn over the name and date.
-- Cause: the author kept text clear of the logo by typing spaces before each line; Slides draws spaces narrower than the original face, so the text landed under the logo. The logo can also sit behind the table in drawing order.
-- Files changed: `publisher_slides.py` -- `_clear_of_pictures` (called from `_table_layout`): for a table cell with a picture over its left side (at any depth, `in_front_of(any_depth=True)`), a paragraph that starts with 3 or more spaces loses its padding spaces and gets a start indent that clears the picture by 8 pt (`_unpadded`). Unpadded text is untouched. `test_publisher_table_pictures.py` (4 tests).
-- Checked live (working-tree code on the homelab, the owner's Drive): all ten badges now read clear of the logo.
-- Checks: 977 platform tests pass; Ruff, format, mypy clean.
-- Unresolved: not deployed; the Trophy Certificates file (2.4 MB) needed the parser time limit raised to 300 s on the homelab (336 s in all) and would fail on the hosted service ("took too long to analyse"); its output was too large to export, so it has not been looked at.
-- Next task: none claimed.
-
----

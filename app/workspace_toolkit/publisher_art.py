@@ -13,6 +13,7 @@ what this prepares; step 3 of the Publisher work delivers the files.
 from __future__ import annotations
 
 import math
+import re
 import warnings
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -163,13 +164,20 @@ def _cubic(p0, p1, p2, p3):
     return points
 
 
+def _degrees(value) -> float:
+    """An angle in degrees. The parser sometimes writes one with a length unit
+    ("0.0000in"); the number is still the angle, so the unit is ignored."""
+    match = re.match(r"\s*[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?", str(value or ""))
+    return float(match.group(0)) if match else 0.0
+
+
 def _arc(start, end, props):
     """An SVG elliptical arc, by the endpoint-to-centre conversion (SVG 1.1 F.6.5)."""
     rx = abs(length_points(props.get("svg:rx")) or 0)
     ry = abs(length_points(props.get("svg:ry")) or 0)
     if rx == 0 or ry == 0 or start == end:
         return [end]
-    phi = math.radians(float(props.get("librevenge:rotate", 0) or 0))
+    phi = math.radians(_degrees(props.get("librevenge:rotate")))
     large = str(props.get("librevenge:large-arc", "false")).lower() in {"true", "1"}
     sweep = str(props.get("librevenge:sweep", "false")).lower() in {"true", "1"}
     cos, sin = math.cos(phi), math.sin(phi)

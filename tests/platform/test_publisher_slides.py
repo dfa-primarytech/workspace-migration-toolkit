@@ -577,6 +577,34 @@ def test_curves_and_arcs_are_followed():
     assert max(abs(p[1]) for p in arc) == pytest.approx(72, rel=0.01)
 
 
+def test_an_arc_rotation_written_with_a_unit_is_still_an_angle():
+    """libmspub writes some arcs' rotation as "0.0000in"; the file used to be
+    refused for it (a quiz booklet, ticket 661258)."""
+
+    def half_circle(rotate):
+        return [
+            {"action": "M", "properties": {"svg:x": "0in", "svg:y": "0in"}},
+            {
+                "action": "A",
+                "properties": {
+                    "svg:x": "2in",
+                    "svg:y": "0in",
+                    "svg:rx": "1in",
+                    "svg:ry": "1in",
+                    "librevenge:sweep": "true",
+                    "librevenge:rotate": rotate,
+                },
+            },
+        ]
+
+    (plain,) = subpaths(half_circle("0"))
+    (with_unit,) = subpaths(half_circle("0.0000in"))
+    assert with_unit.points == pytest.approx(plain.points)
+    assert publisher_art._degrees("30deg") == 30.0
+    assert publisher_art._degrees(None) == 0.0
+    assert publisher_art._degrees("junk") == 0.0
+
+
 def test_rectangles_and_ellipses_are_slides_shapes():
     style = {"draw:fill": "solid", "draw:fill-color": "#00ff00", "draw:stroke": "none"}
     ellipse = element(
