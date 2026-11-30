@@ -7,6 +7,16 @@ PR descriptions have the same detail in full.
 
 ---
 
+- Agent: Claude Code (Claude Sonnet 5.5, platform/UI)
+- Date: 2026-11-24
+- Branch: `whats-new-page`, based on main `a32de2a`.
+- Objective: a page on the converter where staff can see what has been fixed or added, to check whether their problem is gone.
+- Files changed: new `patch_notes.py` (the entries, newest first, in plain words; `render()` builds the page with everything escaped), `web.py` (public `/whats-new` route), `static/index.html` (footer link), `static/style.css` (kind badges), `AGENTS.md` (rule: a change staff can see adds an entry in the same PR). `test_patch_notes.py` (5 tests: public, linked, newest-first and valid kinds, no client or ticket names, escaping).
+- Checks: 982 platform tests pass; Ruff, format, mypy clean. Not yet looked at in a browser.
+- Unresolved: not deployed. The reports folder `Newbald 658976 converted - reports` could not be trashed with the Drive connector (no permission); the owner removes it in Drive.
+- Next task: none claimed.
+
+---
 - Agent: Claude Code (Claude Sonnet 5.5, platform/Publisher)
 - Date: 2026-11-23
 - Branch: `badge-text-clear-of-pictures`, based on main `2f8947a`.

@@ -24,6 +24,7 @@ measured result, and the report says so.
 from __future__ import annotations
 
 import copy
+import json
 import math
 import re
 from collections import Counter, defaultdict
@@ -371,6 +372,51 @@ def _only_room(paragraph: dict) -> dict:
     props.pop("fo:margin-top", None)
     paragraph["sourceProperties"] = props
     return paragraph
+
+
+# Twinkl's handwriting fonts differ from Arial, which Slides draws them in, in two
+# ways that matter to a worksheet. A line of one is tall: about 1.67 times its
+# size (a quiz booklet's answer lines sit 30 points apart under 18-point text).
+# And its letters are narrow: a quiz question that filled two lines in Twinkl
+# fills three in Arial at the same size. Left alone the text drifted down onto
+# the answer lines drawn beneath each question. So the text is drawn smaller, to
+# wrap as it did, with the original's line height, to stay beside its own lines.
+HANDWRITING_LINE = 1.67
+HANDWRITING_WIDTH = 0.72
+ARIAL_LINE = 1.15
+
+
+def _is_handwriting(run: dict) -> bool:
+    family = str((run.get("style") or {}).get("fontFamily") or "")
+    return family.casefold().startswith("twinkl cursive")
+
+
+def _handwriting_fitted(node: object) -> None:
+    """Makes each paragraph in Twinkl handwriting wrap and space as it did."""
+    if isinstance(node, list):
+        for item in node:
+            _handwriting_fitted(item)
+    elif isinstance(node, dict):
+        runs = node.get("runs")
+        if isinstance(runs, list) and runs and all(isinstance(r, dict) for r in runs):
+            if any(_is_handwriting(r) for r in runs):
+                for run in runs:
+                    size = (run.get("style") or {}).get("fontSizePoints")
+                    if _is_handwriting(run) and size:
+                        run["style"]["fontSizePoints"] = round(size * HANDWRITING_WIDTH, 2)
+                props = dict(node.get("sourceProperties") or {})
+                if props.get("fo:line-height") is None:
+                    percent = round(HANDWRITING_LINE / (HANDWRITING_WIDTH * ARIAL_LINE) * 100)
+                    props["fo:line-height"] = f"{percent}%"
+                    node["sourceProperties"] = props
+                    node["handwritingLeading"] = True
+            return
+        for value in node.values():
+            _handwriting_fitted(value)
+
+
+def _has_handwriting(document: dict) -> bool:
+    return "twinkl cursive" in json.dumps(document).casefold()
 
 
 def paragraph_style(paragraph: dict) -> tuple[dict, list[str], list[dict]]:
@@ -812,6 +858,72 @@ def _unique(notes: Iterable[dict]) -> list[dict]:
 # ------------------------------------------------------------------ geometry
 
 
+def turned_table(table: dict, frame: Frame) -> tuple[dict, Frame] | None:
+    """A table turned a quarter, half or three quarters, as the table it looks like.
+
+    Slides cannot turn a table, but a table turned in a right angle is another
+    table: its rows and columns exchanged and reversed. Rotation counts
+    counter-clockwise, as in Frame. Returns the new table and its frame, or None
+    for any other angle.
+    """
+    turn = round(frame.rotation) % 360
+    if abs(frame.rotation - round(frame.rotation / 90) * 90) > 1 or turn not in (90, 180, 270):
+        return None
+    rows, columns = table["rows"], table["columns"]
+    count_rows, count_columns = len(rows), len(columns)
+    widths = [(c.get("width") or {}).get("points") or 0.0 for c in columns]
+    heights = [
+        (r.get("height") or {}).get("points")
+        or length_points((r.get("sourceProperties") or {}).get("librevenge:row-height"))
+        or 0.0
+        for r in rows
+    ]
+    if turn == 180:
+        new_rows = count_rows
+        new_widths, new_heights = widths[::-1], heights[::-1]
+    else:
+        new_rows = count_columns
+        # Counter-clockwise: the first row becomes the first column, and the
+        # first column the last row. Clockwise is the other way round.
+        new_widths = heights if turn == 90 else heights[::-1]
+        new_heights = widths[::-1] if turn == 90 else widths
+
+    def place(cell: dict) -> tuple[int, int, int, int]:
+        i, j = cell["row"], cell["column"]
+        down, across = cell.get("rowSpan", 1), cell.get("columnSpan", 1)
+        if turn == 180:
+            return count_rows - i - down, count_columns - j - across, down, across
+        if turn == 90:
+            return count_columns - j - across, i, across, down
+        return j, count_rows - i - down, across, down
+
+    grid: list[list[dict]] = [[] for _ in range(new_rows)]
+    for row in rows:
+        for cell in row.get("cells", []):
+            r, c, down, across = place(cell)
+            grid[r].append({**cell, "row": r, "column": c, "rowSpan": down, "columnSpan": across})
+    result_rows = []
+    for index, cells in enumerate(grid):
+        cells.sort(key=lambda cell: cell["column"])
+        result_rows.append(
+            {
+                "index": index,
+                "eventIndex": rows[0].get("eventIndex", 0),
+                "heightIsMinimum": False,
+                "isHeader": False,
+                "sourceProperties": {"librevenge:row-height": f"{new_heights[index]}pt"},
+                "cells": cells,
+            }
+        )
+    result_columns = [{"width": {"points": w}} for w in new_widths]
+    new_width = frame.width if turn == 180 else frame.height
+    new_height = frame.height if turn == 180 else frame.width
+    return (
+        {**table, "rows": result_rows, "columns": result_columns},
+        Frame(new_width, new_height, frame.cx, frame.cy),
+    )
+
+
 def frame_of(element: dict) -> Frame | None:
     """Where an element sits: its true frame if it is turned, else its bounds."""
     outline = (element.get("image") or {}).get("polygon") or (element.get("geometry") or {}).get(
@@ -1114,16 +1226,22 @@ class PageBuilder:
         self.requests += style
         paragraphs = element.get("paragraphs", [])
         paras = measured(paragraphs, self.fonts)
+        room = frame.height
+        if any(p.get("handwritingLeading") for p in paragraphs):
+            # The answer lines are drawn apart from this text and stay where
+            # they are, so the text keeps the line height that matches them
+            # and runs on past its box if it must, never squeezed against them.
+            room = max(room, (self.page.get("height") or room) - (frame.cy - frame.height / 2))
         wrapped = None
         if not frame.rotation:
             box = (
                 frame.cx - frame.width / 2,
                 frame.cy - frame.height / 2,
                 frame.width,
-                frame.height,
+                room,
             )
             wrapped = wrap(paras, box, self.in_front_of(element))
-        fitted = wrapped.fitted if wrapped else fit(paras, frame.width, frame.height)
+        fitted = wrapped.fitted if wrapped else fit(paras, frame.width, room)
         text, more = text_requests(
             object_id,
             paragraphs,
@@ -1413,8 +1531,21 @@ class PageBuilder:
         object_id = oid(element["id"])
         notes: list[dict] = []
         if frame.rotation:
-            notes.append(note("table-not-turned", "Slides tables cannot be turned."))
-            frame = Frame(frame.width, frame.height, frame.cx, frame.cy)
+            moved = turned_table(table, frame)
+            if moved is not None:
+                table, frame = moved
+                rows, columns = table["rows"], table["columns"]
+                element = {**element, "table": table, "rotationDegrees": None}
+                notes.append(
+                    note(
+                        "table-turned",
+                        "Slides tables cannot be turned, so the rows and columns are where the "
+                        "turn put them. The text in the cells reads across, not sideways.",
+                    )
+                )
+            else:
+                notes.append(note("table-not-turned", "Slides tables cannot be turned."))
+                frame = Frame(frame.width, frame.height, frame.cx, frame.cy)
         self.requests.append(
             {
                 "createTable": {
@@ -1992,6 +2123,9 @@ def _onto_page(page: dict, warnings: list[dict]) -> dict:
 
 
 def plan(document: dict, prepared: Prepared, *, title: str, delete: Iterable[str] = ()) -> Plan:
+    if _has_handwriting(document):
+        document = copy.deepcopy(document)
+        _handwriting_fitted(document.get("pages", []))
     pages = [p for p in document.get("pages", []) if p.get("kind", "page") == "page"]
     if not pages:
         raise ValueError("the document has no pages")

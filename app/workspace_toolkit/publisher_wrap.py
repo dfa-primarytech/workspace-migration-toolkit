@@ -35,6 +35,7 @@ GAP = 8.0  # points between text and a picture it wraps around
 # little, a line left under a picture is lost.
 LEVEL_SLACK = 14.0
 MAX_SHARE = 0.75  # of the line: a picture needing more is not wrapped around
+MAX_BOTH = 0.5  # of the line, for pictures on both sides together: more leaves a narrow strip
 ROUNDS = 5
 
 
@@ -138,6 +139,11 @@ def wrap(
             for o, o_start, o_end in sides:
                 if _level(top, bottom, o):
                     start, end = max(start, o_start), max(end, o_end)
+            # Pictures on both sides of the line can leave it nowhere to go: the
+            # text would be a sliver a letter wide (a quiz's answer boxes, on
+            # either side of one question). It is left whole, under them.
+            if start and end and start + end > line * MAX_BOTH:
+                start = end = 0.0
             # An author often indented these by hand already: only make up
             # the shortfall, never add to it.
             start = max(0.0, start - paras[index].indent_start)
