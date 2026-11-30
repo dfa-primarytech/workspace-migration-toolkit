@@ -19,6 +19,36 @@ KINDS = (NEW, FIXED, BETTER)
 # (day, [(kind, applies to, what changed)]) -- newest day first.
 RELEASES: list[tuple[date, list[tuple[str, str, str]]]] = [
     (
+        date(2026, 11, 30),
+        [
+            (
+                FIXED,
+                "Publisher",
+                "Some booklets with curved shapes were refused with a message that "
+                "they could not be prepared for Google Slides. They now convert.",
+            ),
+            (
+                FIXED,
+                "Publisher",
+                "Worksheets set in a school handwriting font (Twinkl): the text no longer "
+                "drifts down onto the answer lines drawn beneath each question. It is "
+                "spaced as it was in Publisher, so each question sits above its own lines.",
+            ),
+            (
+                FIXED,
+                "Publisher",
+                "Tables turned on their side no longer run off the page. They are drawn "
+                "as the table they look like, with the text reading across.",
+            ),
+            (
+                FIXED,
+                "Publisher",
+                "A question with answer boxes on both sides of it is no longer squeezed "
+                "into a column a letter wide.",
+            ),
+        ],
+    ),
+    (
         date(2026, 11, 23),
         [
             (

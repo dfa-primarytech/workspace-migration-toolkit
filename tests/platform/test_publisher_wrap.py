@@ -124,3 +124,17 @@ def test_a_picture_in_the_middle_of_the_line_is_wrapped_on_the_side_with_room():
 
     assert result is not None and result.around == ["rating"] and result.under == []
     assert any(end > 0 and start == 0 for start, end in result.extra.values())
+
+
+def test_pictures_on_both_sides_of_a_line_do_not_squeeze_the_text_to_a_sliver():
+    # Two answer boxes level with the same question, one each side of the
+    # middle: wrapping to both would leave the text a few letters wide.
+    paras = [para() for _ in range(8)]
+    left = Obstacle("left", 110, 100, 210, 140)
+    right = Obstacle("right", 210, 100, 310, 140)
+    result = wrap(paras, BOX, [left, right])
+
+    assert result is not None
+    line = BOX[2] - 2 * INSET_X
+    for start, end in result.extra.values():
+        assert line - start - end > line * 0.5

@@ -1,5 +1,36 @@
 # Handoff
 
+- Agent: Claude Code (Claude Sonnet 5.5, platform/Publisher)
+- Date: 2026-11-30
+- Branch: `westcliffe-layout-fixes`, based on `fix-arc-rotate-units` (PR #211, open: the arc-rotation fix is needed for the quiz booklets to convert at all).
+- Objective: make the 31 Westcliffe Publisher files (ticket 661258) convert as close to the original as possible before they go back to the school.
+- Findings, from reading the parsed layout and looking at the result in Slides (the Drive PDF export draws unknown fonts in Times and is NOT what Slides shows; check in the Slides editor):
+  - Twinkl Cursive text sits over answer lines drawn separately: the font is narrower and taller than Arial. `publisher_slides._handwriting_fitted` draws it at 0.72 size with 1.67 / (0.72 x 1.15) line spacing (30 pt pitch under 18 pt text, measured), and the fit may run the text past its box rather than squeeze it (`handwritingLeading`).
+  - A table turned 90/180/270 (`B group weds`, `Plan strips`) was placed unturned and ran off the page: `turned_table` returns the table it looks like (rows and columns exchanged and reversed; rotation counts counter-clockwise as in `Frame`).
+  - Pictures on both sides of one line squeezed its text to a sliver: `publisher_wrap.MAX_BOTH` leaves such a line whole.
+- Tests: `test_publisher_handwriting_leading.py` (5), `test_publisher_table_turned.py` (4), one more in `test_publisher_wrap.py`. Patch-notes entries added.
+- Checked live (working-tree code on the homelab, all 31 files, one Drive folder): `Main quiz booklet` slides 2 and 4, `Quiz booklet B` page 2 and `B group weds` look right in Slides. Not checked one by one: the other 26 files.
+- Unresolved: not deployed. Still wrong in `Main quiz booklet` slide 3: a pale box drawn over question 10's words (an image the parser gives no size for). `Plan strips to stick in`: its heading column is drawn with text turned sideways in Publisher, which a Slides table cell cannot do, so the words stack letter by letter. `Westcliffe Publisher files converted - reports` could not be trashed with the converter's own sign-in (a child it cannot write to): the owner removes it in Drive.
+- Next task: none claimed.
+
+---
+
+## Previous handoff
+
+- Agent: Claude Code (Claude Sonnet 5.5, platform/Publisher)
+- Date: 2026-11-30
+- Branch: `fix-arc-rotate-units`, based on main `f44e7bb`.
+- Objective: a Publisher quiz booklet (ticket 661258, `Main quiz booklet.pub`) was refused with "could be checked, but not prepared for Google Slides" (`plan_unavailable`).
+- Cause: the parser writes some arcs' rotation with a length unit (`librevenge:rotate` = "0.0000in"); `publisher_art._arc` did `float()` on it, raised, and the worker (which swallows plan errors) left no plan.
+- Fix: `publisher_art._degrees` reads the leading number, ignoring any unit; `_arc` uses it. Test: `test_an_arc_rotation_written_with_a_unit_is_still_an_angle`. Patch-notes entry added.
+- Checked live (working-tree code on the homelab): the booklet converts; all 32 files of the batch are in `Westcliffe 661258 converted`. Output looks rough on the pages seen (answer lines run through some questions, a white box over one question's text); only that file was looked at.
+- Unresolved: not deployed. Reports folder `Westcliffe 661258 converted - reports` is next to the output in the owner's Drive.
+- Next task: none claimed.
+
+---
+
+## Previous handoff
+
 - Agent: Claude Code (Claude Sonnet 5.5, platform/native)
 - Date: 2026-11-10
 - Branch: `claude/nostalgic-franklin-d08ebf`, based on main `c50039d`. PR #203.
@@ -9,33 +40,3 @@
 - Checked: publisher-parser workflow_dispatch run 42804750137 on this branch: all four jobs green, including Native adapter (Linux) and Container build.
 - Unresolved: none. The Dockerfile uses the same build.sh, so it is covered when its Debian base moves to a newer GCC.
 - Next task: none claimed.
-
----
-
-## Previous handoff
-
-- Agent: Claude Code (Claude Sonnet 5.5, platform/UI)
-- Date: 2026-11-24
-- Branch: `whats-new-page`, based on main `a32de2a`.
-- Objective: a page on the converter where staff can see what has been fixed or added, to check whether their problem is gone.
-- Files changed: new `patch_notes.py` (the entries, newest first, in plain words; `render()` builds the page with everything escaped), `web.py` (public `/whats-new` route), `static/index.html` (footer link), `static/style.css` (kind badges), `AGENTS.md` (rule: a change staff can see adds an entry in the same PR). `test_patch_notes.py` (5 tests: public, linked, newest-first and valid kinds, no client or ticket names, escaping).
-- Checks: 982 platform tests pass; Ruff, format, mypy clean. Not yet looked at in a browser.
-- Unresolved: not deployed. The reports folder `Newbald 658976 converted - reports` could not be trashed with the Drive connector (no permission); the owner removes it in Drive.
-- Next task: none claimed.
-
----
-
-## Previous handoff
-
-- Agent: Claude Code (Claude Sonnet 5.5, platform/Publisher)
-- Date: 2026-11-23
-- Branch: `badge-text-clear-of-pictures`, based on main `2f8947a`.
-- Objective: the visitor badges (ticket 658976) had the school logo drawn over the name and date.
-- Cause: the author kept text clear of the logo by typing spaces before each line; Slides draws spaces narrower than the original face, so the text landed under the logo. The logo can also sit behind the table in drawing order.
-- Files changed: `publisher_slides.py` -- `_clear_of_pictures` (called from `_table_layout`): for a table cell with a picture over its left side (at any depth, `in_front_of(any_depth=True)`), a paragraph that starts with 3 or more spaces loses its padding spaces and gets a start indent that clears the picture by 8 pt (`_unpadded`). Unpadded text is untouched. `test_publisher_table_pictures.py` (4 tests).
-- Checked live (working-tree code on the homelab, the owner's Drive): all ten badges now read clear of the logo.
-- Checks: 977 platform tests pass; Ruff, format, mypy clean.
-- Unresolved: not deployed; the Trophy Certificates file (2.4 MB) needed the parser time limit raised to 300 s on the homelab (336 s in all) and would fail on the hosted service ("took too long to analyse"); its output was too large to export, so it has not been looked at.
-- Next task: none claimed.
-
----
