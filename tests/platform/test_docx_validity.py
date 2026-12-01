@@ -394,10 +394,12 @@ def test_whether_the_empty_drawing_residue_changes_the_rendered_page(tmp_path):
 
     stripped = tmp_path / "stripped.docx"
     removed = _strip_empty_drawings(converted, stripped)
-    # Control: with no residue to remove the comparison proves nothing. Three
-    # because the header carries a converted box of its own, and a body-only
-    # strip would leave that one in place on both sides of the comparison.
-    assert removed >= 3, f"the fixture left too little residue to measure: {removed}"
+    # Control: with no residue to remove the comparison proves nothing. Two:
+    # the header carries a converted box of its own, and a body-only strip would
+    # leave that one in place on both sides of the comparison; the other is the
+    # card's. (The paragraph the second box was anchored in held nothing else, so
+    # converting it now removes that residue as well, which is why it is not three.)
+    assert removed >= 2, f"the fixture left too little residue to measure: {removed}"
 
     with_residue = rendered_text(soffice_convert(converted, "pdf", tmp_path / "with"))
     without_residue = rendered_text(soffice_convert(stripped, "pdf", tmp_path / "without"))
