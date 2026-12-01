@@ -27,6 +27,13 @@ RELEASES: list[tuple[date, list[tuple[str, str, str]]]] = [
                 "A box that held a table, such as the key on a calendar or term-dates "
                 "sheet, was missing from the converted document. It is now kept.",
             ),
+            (
+                FIXED,
+                "Word",
+                "Sheets with boxes laid out beside each other, such as a title with a "
+                "logo and a key beside each calendar, now keep that layout in Google "
+                "Docs instead of running onto a second page.",
+            ),
         ],
     ),
     (

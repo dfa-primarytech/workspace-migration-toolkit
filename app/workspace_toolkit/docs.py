@@ -211,7 +211,17 @@ def replace_anchors(root: Element, ids: Ids, fallback: Element | None = None) ->
         ).items()
         if count > 1
     }
+    # A pair is made from its left box, so that box comes first, with the right
+    # one straight after it, wherever the right one was written.
+    right_hand = {id(other) for other in partner.values()}
+    ordered: list[Anchored] = []
     for item in items:
+        if id(item) in right_hand:
+            continue
+        ordered.append(item)
+        if id(item) in partner:
+            ordered.append(partner[id(item)])
+    for item in ordered:
         if id(item) in absorbed or id(item) in paired:
             continue  # carried into a page-sized box, or already in a pair
         if id(item) in arrows:
@@ -230,6 +240,10 @@ def replace_anchors(root: Element, ids: Ids, fallback: Element | None = None) ->
         elif item.kind == "ink":
             _detach(item.drawing, item.anchor)
             report["ink"] += 1
+        elif item.kind == "textbox" and _beside_following_table(
+            parent_of, item, ids, sections, flowing
+        ):
+            report["textboxes"] += 1
         elif item.kind == "textbox":
             # Counted only when a table was actually produced. A report saying
             # four text boxes were converted, when four empty boxes were
@@ -252,6 +266,14 @@ def replace_anchors(root: Element, ids: Ids, fallback: Element | None = None) ->
                 for panel in inside:
                     if _replace_textbox(parent_of, panel, ids, placed):
                         report["textboxes"] += 1
+    still_floating = set(root.iter(q("wp", "anchor")))
+    reserved: dict[Element, float] = {}
+    for item in items:
+        if item.kind == "textbox" and item.paragraph is not None and item.extent:
+            if item.anchor not in still_floating:
+                points = item.extent["cy"] / 12700
+                reserved[item.paragraph] = max(reserved.get(item.paragraph, 0.0), points)
+    report["_reserved"] = reserved
     if arrows:
         _mark_flow(parent_of, [item for item in items if id(item) in arrows])
     # Pictures last, against the tree as the text boxes left it: a picture
@@ -664,6 +686,109 @@ def _left_edge(item: Anchored, width_emu: int) -> int | None:
     return None
 
 
+def _table_width_dxa(table: Element) -> int:
+    """A table's width in twips, from its grid, or 0 when it has none."""
+    widths = []
+    for column in table.findall(q("w", "tblGrid") + "/" + q("w", "gridCol")):
+        try:
+            widths.append(int(column.get(q("w", "w"), "0")))
+        except ValueError:
+            return 0
+    return sum(widths)
+
+
+def _beside_following_table(
+    parent_of: dict,
+    item: Anchored,
+    ids: Ids,
+    sections: Sections,
+    flowing: set[int],
+) -> bool:
+    """A box to the right of the table under its paragraph stays there.
+
+    Docs cannot float a box, so one that sat beside a table (a key beside a
+    calendar) landed under it, and a one-page sheet ran to two. The table and
+    the box become the two cells of one borderless table instead. Only a box
+    that starts at the top of the table, wholly to the right of it, and fits in
+    the line with it.
+    """
+    paragraph = item.paragraph
+    if paragraph is None or id(paragraph) in flowing or not item.extent:
+        return False
+    h, v = item.h, item.v
+    if not (h and v and h.get("mode") == "offset" and v.get("mode") == "offset"):
+        return False
+    if h.get("frame") != "text" or v.get("frame") != "text":
+        return False
+    container = parent_of.get(paragraph)
+    if container is None:
+        return False
+    blocks = list(container)
+    index = blocks.index(paragraph)
+    if index + 1 >= len(blocks) or local(blocks[index + 1].tag) != "tbl":
+        return False
+    table = blocks[index + 1]
+    width = _table_width_dxa(table)
+    if not width or not (-254000 <= int(v["emu"]) <= 508000):
+        return False
+    room = _text_width_dxa(sections, item)
+    left = max(to_dxa(int(h["emu"])), width)
+    if int(h["emu"]) < width * 635 - 127000:
+        return False  # the box starts over the table, not beside it
+    right = min(to_dxa(item.extent["cx"]), room - left)
+    if right < 1000:
+        return False
+    box = build_table(item, ids, fit=right, tight=True)
+    if box is None:
+        return False
+    _detach(item.drawing, item.anchor)
+    rtl = is_rtl(paragraph)
+
+    layout = Element(q("w", "tbl"))
+    properties = SubElement(layout, q("w", "tblPr"))
+    SubElement(properties, q("w", "tblW")).attrib.update(
+        {q("w", "w"): str(left + right), q("w", "type"): "dxa"}
+    )
+    borders = SubElement(properties, q("w", "tblBorders"))
+    for side in ("top", "left", "bottom", "right", "insideH", "insideV"):
+        SubElement(borders, q("w", side)).attrib.update(
+            {
+                q("w", "val"): "none",
+                q("w", "sz"): "0",
+                q("w", "space"): "0",
+                q("w", "color"): "auto",
+            }
+        )
+    margins = SubElement(properties, q("w", "tblCellMar"))
+    for side in ("top", "left", "bottom", "right"):
+        SubElement(margins, q("w", side)).attrib.update({q("w", "w"): "0", q("w", "type"): "dxa"})
+    SubElement(properties, q("w", "tblLook")).set(q("w", "val"), "0000")
+    grid = SubElement(layout, q("w", "tblGrid"))
+    for column in (left, right):
+        SubElement(grid, q("w", "gridCol")).set(q("w", "w"), str(column))
+    row = SubElement(layout, q("w", "tr"))
+    drop = 0
+    for column, content in ((left, table), (right, box)):
+        cell = SubElement(row, q("w", "tc"))
+        cell_properties = SubElement(cell, q("w", "tcPr"))
+        SubElement(cell_properties, q("w", "tcW")).attrib.update(
+            {q("w", "w"): str(column), q("w", "type"): "dxa"}
+        )
+        if content is box and drop:
+            cell_margins = SubElement(cell_properties, q("w", "tcMar"))
+            SubElement(cell_margins, q("w", "top")).attrib.update(
+                {q("w", "w"): str(drop), q("w", "type"): "dxa"}
+            )
+        SubElement(cell_properties, q("w", "vAlign")).set(q("w", "val"), "top")
+        container.remove(content) if content is table else None
+        cell.append(content)
+        cell.append(_slim_paragraph(rtl))
+    container.insert(index + 1, layout)
+    parent_of[layout] = container
+    parent_of.update(parents(layout))
+    return True
+
+
 def _side_by_side(
     items: list[Anchored], sections: Sections, absorbed: set[int]
 ) -> dict[int, Anchored]:
@@ -684,6 +809,12 @@ def _side_by_side(
         index = 0
         while index + 1 < len(group):
             first, second = group[index], group[index + 1]
+            # Word writes the boxes of one paragraph in the order they were
+            # drawn, and they are put in page order (top first): a logo that
+            # rises a little above the title it sits beside comes first, though
+            # it is the right-hand box. Left to right is what pairs them.
+            if _beside(second, first, sections) and not _beside(first, second, sections):
+                first, second = second, first
             if _beside(first, second, sections):
                 pairs[id(first)] = second
                 index += 2
@@ -731,8 +862,8 @@ def _replace_pair(
     if sum(widths) + gap > room:
         scale = (room - gap) / sum(widths)
         widths = [max(1, int(w * scale)) for w in widths]
-    left_table = build_table(first, ids, fit=widths[0])
-    right_table = build_table(second, ids, fit=widths[1])
+    left_table = build_table(first, ids, fit=widths[0], tight=True)
+    right_table = build_table(second, ids, fit=widths[1], tight=True)
     if left_table is None or right_table is None:
         return False
     tables = [left_table, right_table]
@@ -771,7 +902,7 @@ def _replace_pair(
         )
         SubElement(cell_properties, q("w", "vAlign")).set(q("w", "val"), "top")
         cell.append(table)
-        cell.append(new_paragraph(is_rtl(paragraph)))
+        cell.append(_slim_paragraph(is_rtl(paragraph)))
     _insert_table(parent_of, container, paragraph, layout, placed)
     return True
 
@@ -900,13 +1031,36 @@ def new_paragraph(rtl: bool = False) -> Element:
     return paragraph
 
 
+def _slim_paragraph(rtl: bool = False) -> Element:
+    """The paragraph a layout cell must end with, as short as a line can be.
+
+    A cell has to end in a paragraph, and at a normal line height it is a blank
+    line under every box laid out beside another: three of them cost a page.
+    """
+    paragraph = new_paragraph(rtl)
+    properties = paragraph.find(q("w", "pPr"))
+    if properties is None:
+        properties = Element(q("w", "pPr"))
+        paragraph.insert(0, properties)
+    SubElement(properties, q("w", "spacing")).attrib.update(
+        {
+            q("w", "before"): "0",
+            q("w", "after"): "0",
+            q("w", "line"): "20",
+            q("w", "lineRule"): "exact",
+        }
+    )
+    SubElement(SubElement(properties, q("w", "rPr")), q("w", "sz")).set(q("w", "val"), "2")
+    return paragraph
+
+
 def _keep_tables_apart(container: Element, at: int, rtl: bool = False) -> None:
     """Adjacent <w:tbl> siblings merge into one table, so separate them."""
     children = list(container)
     if at + 1 < len(children) and local(children[at + 1].tag) == "tbl":
-        container.insert(at + 1, new_paragraph(rtl))
+        container.insert(at + 1, _slim_paragraph(rtl))
     if at > 0 and local(children[at - 1].tag) == "tbl":
-        container.insert(at, new_paragraph(rtl))
+        container.insert(at, _slim_paragraph(rtl))
 
 
 def _mark_backing_pictures(items: list[Anchored]) -> None:
@@ -1257,7 +1411,7 @@ def is_empty_box(content: Element) -> bool:
 
 
 def build_table(
-    item: Anchored, ids: Ids, *, fit: int | None = None, indent: int = 0
+    item: Anchored, ids: Ids, *, fit: int | None = None, indent: int = 0, tight: bool = False
 ) -> Element | None:
     """The table a text box becomes.
 
@@ -1315,12 +1469,14 @@ def build_table(
     SubElement(grid, q("w", "gridCol")).set(q("w", "w"), str(width))
 
     row = SubElement(table, q("w", "tr"))
-    row.append(build_cell(item, content, width, rtl=rtl))
+    row.append(build_cell(item, content, width, rtl=rtl, tight=tight))
     _ = ids  # docPr ids are only needed when rebuilding drawings
     return table
 
 
-def build_cell(item: Anchored, content: Element, width: int, rtl: bool = False) -> Element:
+def build_cell(
+    item: Anchored, content: Element, width: int, rtl: bool = False, tight: bool = False
+) -> Element:
     cell = Element(q("w", "tc"))
     properties = SubElement(cell, q("w", "tcPr"))
     SubElement(properties, q("w", "tcW")).attrib.update(
@@ -1333,7 +1489,10 @@ def build_cell(item: Anchored, content: Element, width: int, rtl: bool = False) 
         )
     margins = SubElement(properties, q("w", "tcMar"))
     for side in ("top", "left", "bottom", "right"):
-        SubElement(margins, q("w", side)).attrib.update({q("w", "w"): "120", q("w", "type"): "dxa"})
+        # A box laid out beside another keeps its sides but not the room above
+        # and below it, which only pushes the next line down the page.
+        gap = "0" if tight and side in ("top", "bottom") else "120"
+        SubElement(margins, q("w", side)).attrib.update({q("w", "w"): gap, q("w", "type"): "dxa"})
     SubElement(properties, q("w", "vAlign")).set(q("w", "val"), box_vertical_align(item.anchor))
 
     # Move the original paragraphs verbatim rather than rebuilding them: all
@@ -2548,6 +2707,128 @@ def protect_picture_rows(
     return {"rowsProtected": protected}
 
 
+def _release_room_held_for_boxes(
+    root: Element, reserved: dict[Element, float], blank: set[Element]
+) -> None:
+    """Stops protecting the blank lines typed to make room for a floating box.
+
+    A box that floats over the page has no height in the text, so an author
+    types blank lines under its paragraph to keep the next text clear of it. The
+    box has become a table with a height of its own, so the lines are the same
+    room counted twice: a one-page sheet runs to two. Only the blank lines
+    straight after the table, only as many as the box was tall (a line is about
+    one and a quarter times its type size), and only ones the author typed.
+    """
+    parent_of = parents(root)
+    for paragraph, height in reserved.items():
+        container = parent_of.get(paragraph)
+        if container is None:
+            continue
+        dropped_at = _drop_if_only_held_a_box(container, paragraph, blank)
+        blocks = list(container)
+        at = dropped_at if dropped_at is not None else blocks.index(paragraph) + 1
+        # The table the box became, and anything we made to keep tables apart.
+        while at < len(blocks) and (
+            local(blocks[at].tag) == "tbl"
+            or (local(blocks[at].tag) == "p" and blocks[at] not in blank and _is_hollow(blocks[at]))
+        ):
+            at += 1
+        used = 0.0
+        while at < len(blocks) and blocks[at] in blank:
+            line = _line_height(blocks[at])
+            if used + line > height + 2:
+                break
+            used += line
+            blank.discard(blocks[at])
+            at += 1
+
+
+def _drop_if_only_held_a_box(
+    container: Element, paragraph: Element, blank: set[Element]
+) -> int | None:
+    """Removes the paragraph a box was anchored in, if the box was all it held.
+
+    What is left is an empty line the author never typed: a line high, in front
+    of the table the box became. Not when it ends a section, and not when taking
+    it out would leave two tables touching (they would merge into one). Returns
+    where it was, or None when it stays.
+    """
+    if local(container.tag) != "body":
+        return None
+    properties = paragraph.find(q("w", "pPr"))
+    if properties is not None and properties.find(q("w", "sectPr")) is not None:
+        return None
+    for child in paragraph:
+        if local(child.tag) == "pPr":
+            continue
+        if local(child.tag) != "r":
+            return None
+        for part in child:
+            if local(part.tag) == "rPr":
+                continue
+            if local(part.tag) != "drawing" or len(part):
+                return None
+    blocks = list(container)
+    at = blocks.index(paragraph)
+    before = blocks[at - 1] if at else None
+    after = blocks[at + 1] if at + 1 < len(blocks) else None
+    if before is not None and after is not None:
+        if local(before.tag) == "tbl" and local(after.tag) == "tbl":
+            return None
+    if at == 0:
+        # A document cannot begin with a table in Docs, which puts a blank line
+        # of its own in front of one. This paragraph is that line, made as short
+        # as a line can be.
+        for child in list(paragraph):
+            if local(child.tag) != "pPr":
+                paragraph.remove(child)
+        slim = _slim_paragraph(is_rtl(paragraph))
+        if properties is not None:
+            paragraph.remove(properties)
+        paragraph.insert(0, slim[0])
+        blank.add(paragraph)  # kept: it is the line Docs would add anyway
+        return at + 1
+    container.remove(paragraph)
+    return at
+
+
+def _slim_last_line(root: Element) -> None:
+    """Makes the blank line that ends the body, after a table, as short as it can be.
+
+    A table cannot end a document, so the line after it is only there to end it.
+    At full height it can be all that spills onto a page of its own.
+    """
+    body = root.find(q("w", "body"))
+    if body is None:
+        return
+    blocks = [child for child in body if local(child.tag) != "sectPr"]
+    if len(blocks) < 2 or local(blocks[-1].tag) != "p" or local(blocks[-2].tag) != "tbl":
+        return
+    last = blocks[-1]
+    if any(local(child.tag) != "pPr" for child in last):
+        return
+    old = last.find(q("w", "pPr"))
+    if old is not None and old.find(q("w", "sectPr")) is not None:
+        return
+    if old is not None:
+        last.remove(old)
+    last.insert(0, _slim_paragraph(is_rtl(last))[0])
+
+
+def _is_hollow(paragraph: Element) -> bool:
+    return all(_hollow(child) for child in paragraph)
+
+
+def _line_height(paragraph: Element) -> float:
+    """About how tall an empty line is: its mark's type size, or 12 point."""
+    size = paragraph.find(q("w", "pPr") + "/" + q("w", "rPr") + "/" + q("w", "sz"))
+    try:
+        points = int(size.get(q("w", "val"), "24")) / 2 if size is not None else 12.0
+    except ValueError:
+        points = 12.0
+    return points * 1.2
+
+
 def _release_reserved_space(
     root: Element, before: set[Element], holders: set[Element], blank: set[Element]
 ) -> int:
@@ -2632,6 +2913,10 @@ def transform(root: Element, ids: Ids | None = None, fallback: Element | None = 
     ink = remove_ink_runs(root)
     remove_background(root)
     report = replace_anchors(root, ids, fallback)
+    reserved = report.pop("_reserved", {})
+    _release_room_held_for_boxes(root, reserved, already_empty)
+    if reserved:
+        _slim_last_line(root)
     report["ink"] += ink
     # After the anchors: a legacy picture inside a text box only becomes
     # reachable once that text box has been moved into its table.

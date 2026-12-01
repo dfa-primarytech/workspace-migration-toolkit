@@ -7,6 +7,17 @@ PR descriptions have the same detail in full.
 
 ---
 
+- Agent: Claude Code (Claude Sonnet 5.5, platform/Publisher)
+- Date: 2026-11-30
+- Branch: `fix-arc-rotate-units`, based on main `f44e7bb`.
+- Objective: a Publisher quiz booklet (ticket 661258, `Main quiz booklet.pub`) was refused with "could be checked, but not prepared for Google Slides" (`plan_unavailable`).
+- Cause: the parser writes some arcs' rotation with a length unit (`librevenge:rotate` = "0.0000in"); `publisher_art._arc` did `float()` on it, raised, and the worker (which swallows plan errors) left no plan.
+- Fix: `publisher_art._degrees` reads the leading number, ignoring any unit; `_arc` uses it. Test: `test_an_arc_rotation_written_with_a_unit_is_still_an_angle`. Patch-notes entry added.
+- Checked live (working-tree code on the homelab): the booklet converts; all 32 files of the batch are in `Westcliffe 661258 converted`. Output looks rough on the pages seen (answer lines run through some questions, a white box over one question's text); only that file was looked at.
+- Unresolved: not deployed. Reports folder `Westcliffe 661258 converted - reports` is next to the output in the owner's Drive.
+- Next task: none claimed.
+
+---
 - Agent: Claude Code (Claude Sonnet 5.5, platform/native)
 - Date: 2026-11-10
 - Branch: `claude/nostalgic-franklin-d08ebf`, based on main `c50039d`. PR #203.
