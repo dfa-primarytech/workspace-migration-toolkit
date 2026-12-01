@@ -2,6 +2,19 @@
 
 - Agent: Claude Code (Claude Sonnet 5.5, platform/Word)
 - Date: 2026-12-01
+- Branch: `term-dates-one-page`, based on main `6bb0a32`.
+- Objective: the East Riding term-dates .docx is one landscape page in Word and two in Google Docs after conversion (boxes beside each other stacked).
+- Changes in `docs.py`: (1) `_side_by_side` pairs a title and a logo even when the logo, written first, is the right-hand box (the pair is made from the left box); (2) `_beside_following_table`: a box wholly right of the table under its paragraph and starting at its top becomes a second cell beside it; (3) `_release_room_held_for_boxes`: the blank lines typed under a floating box to make room for it (up to the box's height) are no longer protected, and the paragraph the box was anchored in is dropped if it held only the box (kept, slim, as the first line when the body starts with a table, which Docs always gives a blank line); (4) paragraphs we must add (cell fillers, table separators, the body's last line) are 1 pt tall (`_slim_paragraph`); box tables beside another thing have no top and bottom padding (`tight`).
+- Checked: the real file converted and imported into Google Docs is one page with the title left, logo right, key beside the spring calendar and the note beside the summer calendar (10 test uploads; trashed). 977 platform tests pass; Ruff and mypy clean.
+- Unresolved: not deployed. Only this one document was checked. Heights are tuned on it: a sheet with taller content could still spill to a second page.
+- Next task: none claimed.
+
+---
+
+## Previous handoff
+
+- Agent: Claude Code (Claude Sonnet 5.5, platform/Word)
+- Date: 2026-12-01
 - Branch: `term-dates-legend-box`, based on main `bad379c`.
 - Objective: a school's East Riding term-dates .docx lost the box on its right-hand side, in a plain Google import and in our conversion.
 - Cause: the box (a key made of a table, in a text box) was judged empty. `docs.is_empty_box` looked only at the box's paragraphs, and Word ends a table with an empty paragraph, so the box was detached and dropped. Google's own import kept it (on the left); ours lost it.
@@ -25,18 +38,4 @@
 - Tests: `test_publisher_handwriting_leading.py` (5), `test_publisher_table_turned.py` (4), one more in `test_publisher_wrap.py`. Patch-notes entries added.
 - Checked live (working-tree code on the homelab, all 31 files, one Drive folder): `Main quiz booklet` slides 2 and 4, `Quiz booklet B` page 2 and `B group weds` look right in Slides. Not checked one by one: the other 26 files.
 - Unresolved: not deployed. Still wrong in `Main quiz booklet` slide 3: a pale box drawn over question 10's words (an image the parser gives no size for). `Plan strips to stick in`: its heading column is drawn with text turned sideways in Publisher, which a Slides table cell cannot do, so the words stack letter by letter. `Westcliffe Publisher files converted - reports` could not be trashed with the converter's own sign-in (a child it cannot write to): the owner removes it in Drive.
-- Next task: none claimed.
-
----
-
-## Previous handoff
-
-- Agent: Claude Code (Claude Sonnet 5.5, platform/Publisher)
-- Date: 2026-11-30
-- Branch: `fix-arc-rotate-units`, based on main `f44e7bb`.
-- Objective: a Publisher quiz booklet (ticket 661258, `Main quiz booklet.pub`) was refused with "could be checked, but not prepared for Google Slides" (`plan_unavailable`).
-- Cause: the parser writes some arcs' rotation with a length unit (`librevenge:rotate` = "0.0000in"); `publisher_art._arc` did `float()` on it, raised, and the worker (which swallows plan errors) left no plan.
-- Fix: `publisher_art._degrees` reads the leading number, ignoring any unit; `_arc` uses it. Test: `test_an_arc_rotation_written_with_a_unit_is_still_an_angle`. Patch-notes entry added.
-- Checked live (working-tree code on the homelab): the booklet converts; all 32 files of the batch are in `Westcliffe 661258 converted`. Output looks rough on the pages seen (answer lines run through some questions, a white box over one question's text); only that file was looked at.
-- Unresolved: not deployed. Reports folder `Westcliffe 661258 converted - reports` is next to the output in the owner's Drive.
 - Next task: none claimed.
