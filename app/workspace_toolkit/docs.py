@@ -1245,6 +1245,11 @@ def is_empty_box(content: Element) -> bool:
     anything that is not a property element counts as content, so a box
     holding only a picture, a field or a footnote reference is kept.
     """
+    # A table (or a content control) in the box is content, however empty the
+    # paragraph Word ends it with: a legend made of a table was dropped as an
+    # "empty" box.
+    if any(local(child.tag) not in ("p", "sectPr") for child in content):
+        return False
     paragraphs = content.findall(q("w", "p"))
     if not paragraphs:
         return True

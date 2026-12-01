@@ -887,6 +887,26 @@ def test_a_box_holding_only_a_picture_is_still_converted(tmp_path):
     assert root.find(".//" + q("w", "tbl")) is not None
 
 
+def test_a_box_holding_only_a_table_is_still_converted(tmp_path):
+    """A term-dates legend is a table in a text box, ended by Word's empty paragraph.
+
+    Judged by its paragraphs alone the box looked empty and was dropped, so the
+    legend vanished from the converted document.
+    """
+    with_table = TEXTBOX.replace(
+        "<w:p><w:r><w:t>Card text</w:t></w:r></w:p>",
+        '<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="1000"/></w:tblGrid>'
+        '<w:tr><w:tc><w:tcPr><w:tcW w:w="1000" w:type="dxa"/></w:tcPr>'
+        "<w:p><w:r><w:t>Autumn 35</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p/>",
+    )
+    root, report = transform_body(
+        tmp_path,
+        anchor(with_table, h=("column", offset(0)), v=("paragraph", offset(0))) + SECTION,
+    )
+    assert report["textboxes"] == 1, "a box holding a table was treated as empty"
+    assert "Autumn 35" in "".join(t.text or "" for t in root.iter(q("w", "t")))
+
+
 def test_a_refused_asset_copy_still_leaves_the_document_verified(tmp_path):
     """The private asset copies are a fallback, not the deliverable.
 
