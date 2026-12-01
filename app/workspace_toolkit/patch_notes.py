@@ -19,6 +19,17 @@ KINDS = (NEW, FIXED, BETTER)
 # (day, [(kind, applies to, what changed)]) -- newest day first.
 RELEASES: list[tuple[date, list[tuple[str, str, str]]]] = [
     (
+        date(2026, 12, 1),
+        [
+            (
+                FIXED,
+                "Word",
+                "A box that held a table, such as the key on a calendar or term-dates "
+                "sheet, was missing from the converted document. It is now kept.",
+            ),
+        ],
+    ),
+    (
         date(2026, 11, 30),
         [
             (

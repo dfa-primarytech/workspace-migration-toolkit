@@ -1,5 +1,19 @@
 # Handoff
 
+- Agent: Claude Code (Claude Sonnet 5.5, platform/Word)
+- Date: 2026-12-01
+- Branch: `term-dates-legend-box`, based on main `bad379c`.
+- Objective: a school's East Riding term-dates .docx lost the box on its right-hand side, in a plain Google import and in our conversion.
+- Cause: the box (a key made of a table, in a text box) was judged empty. `docs.is_empty_box` looked only at the box's paragraphs, and Word ends a table with an empty paragraph, so the box was detached and dropped. Google's own import kept it (on the left); ours lost it.
+- Fix: `is_empty_box` treats any block that is not a paragraph (a table, a content control) as content. Test `test_a_box_holding_only_a_table_is_still_converted`. Patch-notes entry added.
+- Checked: the real file through `docs.render_path`, uploaded to Drive and opened in Google Docs: the key is back, to the right of the autumn calendar. The logo box still lands top-left and the document runs to three pages in the stacked layout; not looked at further.
+- Unresolved: not deployed.
+- Next task: none claimed.
+
+---
+
+## Previous handoff
+
 - Agent: Claude Code (Claude Sonnet 5.5, platform/Publisher)
 - Date: 2026-11-30
 - Branch: `westcliffe-layout-fixes`, based on `fix-arc-rotate-units` (PR #211, open: the arc-rotation fix is needed for the quiz booklets to convert at all).
@@ -25,18 +39,4 @@
 - Fix: `publisher_art._degrees` reads the leading number, ignoring any unit; `_arc` uses it. Test: `test_an_arc_rotation_written_with_a_unit_is_still_an_angle`. Patch-notes entry added.
 - Checked live (working-tree code on the homelab): the booklet converts; all 32 files of the batch are in `Westcliffe 661258 converted`. Output looks rough on the pages seen (answer lines run through some questions, a white box over one question's text); only that file was looked at.
 - Unresolved: not deployed. Reports folder `Westcliffe 661258 converted - reports` is next to the output in the owner's Drive.
-- Next task: none claimed.
-
----
-
-## Previous handoff
-
-- Agent: Claude Code (Claude Sonnet 5.5, platform/native)
-- Date: 2026-11-10
-- Branch: `claude/nostalgic-franklin-d08ebf`, based on main `c50039d`. PR #203.
-- Objective: fix CI job "Native adapter (Linux)" (publisher.yml), which failed building libmspub with `'int64_t' was not declared` in Coordinate.h.
-- Cause: libmspub 0.1.4 uses `int64_t` in several files without `<cstdint>`; GCC 14+ on GitHub's current ubuntu runner no longer includes it transitively. The Dockerfile build uses python:3.12-slim (older GCC), so it was unaffected. Patch 0000 only covered MSPUBMetaData.h.
-- Fix: `native/pub-parser/libmspub/build.sh` passes `CXXFLAGS="-O2 -g0 -include cstdint"`, covering every file; the patch set is unchanged.
-- Checked: publisher-parser workflow_dispatch run 42804750137 on this branch: all four jobs green, including Native adapter (Linux) and Container build.
-- Unresolved: none. The Dockerfile uses the same build.sh, so it is covered when its Debian base moves to a newer GCC.
 - Next task: none claimed.

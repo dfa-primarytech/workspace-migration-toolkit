@@ -7,6 +7,17 @@ PR descriptions have the same detail in full.
 
 ---
 
+- Agent: Claude Code (Claude Sonnet 5.5, platform/native)
+- Date: 2026-11-10
+- Branch: `claude/nostalgic-franklin-d08ebf`, based on main `c50039d`. PR #203.
+- Objective: fix CI job "Native adapter (Linux)" (publisher.yml), which failed building libmspub with `'int64_t' was not declared` in Coordinate.h.
+- Cause: libmspub 0.1.4 uses `int64_t` in several files without `<cstdint>`; GCC 14+ on GitHub's current ubuntu runner no longer includes it transitively. The Dockerfile build uses python:3.12-slim (older GCC), so it was unaffected. Patch 0000 only covered MSPUBMetaData.h.
+- Fix: `native/pub-parser/libmspub/build.sh` passes `CXXFLAGS="-O2 -g0 -include cstdint"`, covering every file; the patch set is unchanged.
+- Checked: publisher-parser workflow_dispatch run 42804750137 on this branch: all four jobs green, including Native adapter (Linux) and Container build.
+- Unresolved: none. The Dockerfile uses the same build.sh, so it is covered when its Debian base moves to a newer GCC.
+- Next task: none claimed.
+
+---
 - Agent: Claude Code (Claude Sonnet 5.5, platform/UI)
 - Date: 2026-11-24
 - Branch: `whats-new-page`, based on main `a32de2a`.
