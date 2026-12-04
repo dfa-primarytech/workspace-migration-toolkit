@@ -210,6 +210,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             data = auth.session(request)
             return {
                 "signedIn": True,
+                "scripts": bool(data.get("scripts")),
                 "csrfToken": data["csrf"],
                 "maxUploadBytes": settings.max_upload_bytes,
                 "formats": describe(settings),
@@ -242,8 +243,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"accessToken": data["access_token"]}
 
     @app.get("/auth/start")
-    async def start():
-        url, data = auth.start()
+    async def start(request: Request):
+        url, data = auth.start(scripts=request.query_params.get("macros") == "1")
         response = RedirectResponse(url, status_code=302)
         auth.cookie(response, STATE, data, 600)
         return response

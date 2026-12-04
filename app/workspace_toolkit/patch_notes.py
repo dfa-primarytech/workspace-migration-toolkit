@@ -23,6 +23,13 @@ RELEASES: list[tuple[date, list[tuple[str, str, str]]]] = [
         [
             (
                 FIXED,
+                "All files",
+                "Signing in no longer shows Google's \"hasn't verified this app\" warning. "
+                "Only workbooks with macros need an extra permission, which you now give "
+                'by choosing "Allow macros" on the page.',
+            ),
+            (
+                FIXED,
                 "Word",
                 "Forms made of one table after another no longer print on top of each "
                 "other in Google Docs. Each table now follows the one before it.",

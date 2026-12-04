@@ -34,8 +34,9 @@ def test_oauth_state_and_pkce():
     auth = Auth(configured())
     url, state = auth.start()
     query = parse_qs(urlsplit(url).query)
-    # drive.file, and optionally Apps Script, to add macros to a converted Sheet.
-    assert query["scope"] == [SCOPE + " https://www.googleapis.com/auth/script.projects"]
+    # drive.file only: Apps Script (to add macros to a converted Sheet) is a
+    # sensitive scope, asked for only by `start(scripts=True)`.
+    assert query["scope"] == [SCOPE]
     assert query["code_challenge_method"] == ["S256"]
     assert state["verifier"] not in url
     assert "test-secret" not in url
