@@ -143,6 +143,39 @@ def remove_background(root: Element) -> None:
         container.remove(background)
 
 
+def unfloat_full_width_tables(root: Element, fallback: Element | None = None) -> int:
+    """Makes a table that Word floats across the whole line an ordinary one.
+
+    Word lets a form's tables float, each at its own offset down the page, and
+    stacks them in order. Docs does not stack them: it places each at its offset
+    from where the previous one started, so they print on top of one another
+    (the Inclusion Hub referral form's first two tables). A table as wide as the
+    line has nothing beside it for floating to matter to, so it just sits in
+    the text. A narrower one, with text around it, keeps its position.
+    """
+    parent_of = parents(root)
+    sections = Sections(root, parent_of, fallback)
+    made = 0
+    for table in list(root.iter(q("w", "tbl"))):
+        properties = table.find(q("w", "tblPr"))
+        floating = properties.find(q("w", "tblpPr")) if properties is not None else None
+        if properties is None or floating is None:
+            continue
+        geometry = page_geometry(sections.of(table))
+        page, left, right = geometry["width"], geometry["left"], geometry["right"]
+        if page is None or left is None or right is None:
+            continue
+        room = (page - left - right) // 635
+        width = _table_width_dxa(table)
+        if room > 0 and width >= room * 0.9:
+            properties.remove(floating)
+            overlap = properties.find(q("w", "tblOverlap"))
+            if overlap is not None:
+                properties.remove(overlap)
+            made += 1
+    return made
+
+
 def replace_anchors(root: Element, ids: Ids, fallback: Element | None = None) -> dict:
     """Rewrites floating content into constructs Google imports faithfully."""
     parent_of = parents(root)
@@ -2947,6 +2980,8 @@ def transform(root: Element, ids: Ids | None = None, fallback: Element | None = 
     report["blankLinesReclaimed"] = _release_reserved_space(
         root, had_pictures, holders, already_empty
     )
+    # Last: the passes above place pictures by where a floating table sits.
+    unfloat_full_width_tables(root, fallback)
     remove_empty_paragraphs(root, already_empty)
     return report
 
