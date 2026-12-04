@@ -88,6 +88,8 @@ class Node:
     blip: str | None = None  # the media part a picture shows
     crop: tuple[float, float, float, float] = (0, 0, 0, 0)  # l, t, r, b as fractions
     text: list[dict] = field(default_factory=list)  # paragraphs: {text, size, bold, colour, align}
+    anchor: str = "t"  # where the text sits in its box: t, ctr or b
+    insets: tuple[float, float, float, float] = (91440, 45720, 91440, 45720)  # l, t, r, b, EMU
     audio: str | None = None  # the media part a sound picture plays
     trim: tuple[float, float] | None = None  # sound trim, ms
     outline: tuple[float, str] | None = None  # picture border: width EMU, RRGGBB
@@ -233,10 +235,30 @@ def _read_node(
             if trim is not None:
                 node.trim = (_num(trim.get("st")), _num(trim.get("end")))
     else:
+        body = el.find(".//a:bodyPr", NS)
+        if body is not None:
+            node.anchor = body.get("anchor") or "t"
+            node.insets = (
+                _num(body.get("lIns"), 91440),
+                _num(body.get("tIns"), 45720),
+                _num(body.get("rIns"), 91440),
+                _num(body.get("bIns"), 45720),
+            )
         for paragraph in el.findall(".//a:p", NS):
             runs = paragraph.findall("a:r", NS)
             text = "".join((r.findtext("a:t", default="", namespaces=NS) or "") for r in runs)
             if not text.strip():
+                # A blank line is room the author left: kept, at the size it was typed.
+                mark = paragraph.find("a:endParaRPr", NS)
+                node.text.append(
+                    {
+                        "text": "",
+                        "size": _num(mark.get("sz") if mark is not None else None, 1800) / 100,
+                        "bold": False,
+                        "colour": "000000",
+                        "align": "l",
+                    }
+                )
                 continue
             first = runs[0].find("a:rPr", NS)
             text_colour: str | None = None
@@ -254,6 +276,8 @@ def _read_node(
                     "align": align,
                 }
             )
+        if not any(p["text"] for p in node.text):
+            node.text = []  # nothing but blank lines: no text to draw
     return node
 
 
@@ -323,7 +347,11 @@ def _dur(ctn: Element | None) -> float:
     return float(value) if value and value.isdigit() else 0.0
 
 
-def parse_timeline(root: Element) -> Timeline:
+def parse_timeline(root: Element, click_gap_ms: float = 0.0) -> Timeline:
+    """The slide's effects in time. With `click_gap_ms`, each click waits that long
+    first: a recording of a click-to-reveal slide shows its first state, then
+    each reveal after a pause, as a presenter would click, rather than all of
+    them in the half second their effects take to play."""
     timeline = Timeline([], [], set(), 0.0, [])
     timing = root.find("p:timing", NS)
     if timing is None:
@@ -340,7 +368,12 @@ def parse_timeline(root: Element) -> Timeline:
     for group in main.findall("p:childTnLst/p:par/p:cTn", NS):
         # A click starts the next group when the last has played out.
         before = timeline.end_ms
-        _walk(group, running if before == 0 else before, timeline, top=True)
+        _walk(
+            group,
+            (running if before == 0 else before) + click_gap_ms,
+            timeline,
+            top=True,
+        )
         running = timeline.end_ms
     return timeline
 
@@ -720,21 +753,55 @@ def _picture(node: Node, data: bytes, pw: int, ph: int) -> Image.Image | None:
     return source.resize((pw, ph), Image.Resampling.BICUBIC)
 
 
+def _wrapped(draw: ImageDraw.ImageDraw, text: str, font: Any, room: float) -> list[str]:
+    """Breaks a paragraph into lines no wider than `room`, at its spaces."""
+    lines: list[str] = []
+    line = ""
+    for word in text.split(" "):
+        trial = f"{line} {word}" if line else word
+        if line and draw.textlength(trial, font=font) > room:
+            lines.append(line)
+            line = word
+        else:
+            line = trial
+    lines.append(line)
+    return lines
+
+
 def _text(node: Node, pw: int, ph: int, px_per_pt: float) -> Image.Image:
+    """The text of a box, wrapped to its width and placed as the box places it.
+
+    Not wrapping drew every paragraph on one line, so a box of sentences ran off
+    both edges of the slide; centring it ignored a box set to start at the top,
+    and dropping the blank lines pulled each paragraph up against the last.
+    """
     image = Image.new("RGBA", (pw, ph), (0, 0, 0, 0))
     draw = ImageDraw.Draw(image)
-    lines = []
+    px_per_emu = px_per_pt / EMU_PER_PT
+    left, top, right, bottom = (inset * px_per_emu for inset in node.insets)
+    room = max(1.0, pw - left - right)
+    rows: list[tuple[dict, Any, str, float, float]] = []
     for p in node.text:
         font = _font(p["size"] * px_per_pt, p["bold"])
-        box = draw.textbbox((0, 0), p["text"], font=font)
-        lines.append((p, font, box[2] - box[0], box[3] - box[1]))
-    total = sum(h for *_, h in lines) * 1.2
-    y = max(0, (ph - total) / 2)
-    for p, font, width, height in lines:
-        x = {"ctr": (pw - width) / 2, "r": pw - width}.get(p["align"], 0)
-        colour = "#" + p["colour"] if re.fullmatch(r"[0-9A-Fa-f]{6}", p["colour"]) else "#000000"
-        draw.text((x, y), p["text"], font=font, fill=colour, stroke_width=1, stroke_fill="white")
-        y += height * 1.2
+        pitch = p["size"] * px_per_pt * 1.2
+        for line in _wrapped(draw, p["text"], font, room) if p["text"] else [""]:
+            width = draw.textlength(line, font=font) if line else 0.0
+            rows.append((p, font, line, width, pitch))
+    total = sum(pitch for *_, pitch in rows)
+    if node.anchor == "ctr":
+        y = max(0.0, (ph - total) / 2)
+    elif node.anchor == "b":
+        y = max(0.0, ph - bottom - total)
+    else:
+        y = top
+    for p, font, line, width, pitch in rows:
+        if line:
+            x = {"ctr": left + (room - width) / 2, "r": left + room - width}.get(p["align"], left)
+            colour = (
+                "#" + p["colour"] if re.fullmatch(r"[0-9A-Fa-f]{6}", p["colour"]) else "#000000"
+            )
+            draw.text((x, y), line, font=font, fill=colour, stroke_width=1, stroke_fill="white")
+        y += pitch
     return image
 
 
@@ -973,16 +1040,17 @@ def render_video(
     width: int = 1280,
     max_seconds: float = MAX_SECONDS,
     report: dict | None = None,
+    click_gap_ms: float = 0.0,
 ) -> dict:
     """Plays slide `number` of `deck` to an MP4 at `output`. Returns what it did."""
     with zipfile.ZipFile(deck) as archive:
         part = slide_part(archive, number)
         root = SafeET.fromstring(archive.read(part))
         scene = read_scene(archive, part)
-    timeline = parse_timeline(root)
+    timeline = parse_timeline(root, click_gap_ms)
     if not timeline.effects and not timeline.cues:
         raise ValueError("This slide has no animation to play.")
-    seconds = min(max_seconds, timeline.end_ms / 1000 + 0.5)
+    seconds = min(max_seconds, timeline.end_ms / 1000 + (1.5 if click_gap_ms else 0.5))
     player = Player(scene, timeline, width)
     frames = int(seconds * fps)
     with tempfile.TemporaryDirectory() as work:
@@ -1359,6 +1427,9 @@ def main(argv: list[str] | None = None) -> None:
     render_cmd.add_argument("--width", type=int, default=1280)
     render_cmd.add_argument("--max-seconds", type=float, default=MAX_SECONDS)
     render_cmd.add_argument(
+        "--click-gap", type=float, default=0.0, help="seconds to wait before each click"
+    )
+    render_cmd.add_argument(
         "--png-at", default="", help="comma-separated seconds: save a still of each"
     )
 
@@ -1375,6 +1446,12 @@ def main(argv: list[str] | None = None) -> None:
     attach_cmd.add_argument("presentation", help="the converted Slides deck's id")
     attach_cmd.add_argument("folder", help="the conversion folder's id")
     attach_cmd.add_argument("--slides", default="auto", help="'auto' or numbers such as 6,9")
+    attach_cmd.add_argument(
+        "--click-gap",
+        type=float,
+        default=0.0,
+        help="seconds to wait before each click, for click-to-reveal slides (0: none)",
+    )
     attach_cmd.add_argument(
         "--recordings-dir",
         type=Path,
@@ -1408,7 +1485,13 @@ def main(argv: list[str] | None = None) -> None:
             async with httpx.AsyncClient(timeout=300) as client:
                 google = Google(os.environ["GOOGLE_ACCESS_TOKEN"], client)
                 summary, notes = await attach(
-                    google, args.presentation, args.folder, args.deck, slides, recordings=recordings
+                    google,
+                    args.presentation,
+                    args.folder,
+                    args.deck,
+                    slides,
+                    recordings=recordings,
+                    render=functools.partial(render_video, click_gap_ms=args.click_gap * 1000),
                 )
                 print(
                     json.dumps(
@@ -1439,6 +1522,7 @@ def main(argv: list[str] | None = None) -> None:
                 fps=args.fps,
                 width=args.width,
                 max_seconds=args.max_seconds,
+                click_gap_ms=args.click_gap * 1000,
             ),
             indent=2,
         )

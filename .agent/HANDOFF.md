@@ -14,6 +14,22 @@
 
 ## Previous handoff
 
+- Agent: Claude Code (Claude Sonnet 5.5, platform/PowerPoint)
+- Date: 2026-12-04
+- Branch: `animation-text-wrap`, rebased on main (after #218).
+- Objective: a school's 93 MB, 32-slide Climate Zones deck (4 timed-scene slides) lost its animations after conversion; the hosted service had already been tried on it.
+- Findings: the hosted service records at most 3 slides per file (`HOSTED_MAX_SLIDES`), and the deck has 4 heavy ones (10, 13, 26, 28), so one was left out. The internal run lifts the cap (the homelab `bulk_local.py` sets `HOSTED_MAX_SLIDES`, `HOSTED_SLIDE_SECONDS` and the budget). The recorded videos worked, but the recorder drew a text box's paragraphs on one line each, so slide 28's task sheet ran off both edges; it also always centred text, and dropped the blank lines between paragraphs.
+- Fix in `animation_video._text`: wraps to the box width (less its insets), honours the box's vertical anchor (top by default; `Node.anchor`, `Node.insets` read from `a:bodyPr`), and keeps blank paragraphs as room (a box of nothing but blanks still draws no text). Tests in `test_animation_text.py` (5). Patch-notes entry added.
+- Checked: slide 28 re-recorded and played in Google Slides: the three tasks wrap, with their gap-fill words dropped over the blanks (placed approximately: the stand-in font is not the original's). Slides 10, 13 and 26 not re-examined after the change beyond the text change.
+- Also added: `parse_timeline(root, click_gap_ms)` / `render_video(click_gap_ms=)` and `attach --click-gap SECONDS`: a click-to-reveal slide's recording waits before each click (without it every reveal falls inside the half second the effects take, so the video was a half-second black clip). Used with 3 s on the deck's 18 click-to-reveal slides (those with effects but under 20), run by hand with `attach`; the hosted service does not do this.
+- Lesson: a deck's recorded videos live in the job's `... - reports` folder. Trashing that folder trashes the videos the deck plays. They were moved beside the decks (`Climate Zones (TT) converted`, `Chaplaincy Advent hymns converted`) before the reports folders were trashed again.
+- Unresolved: not deployed; the live service still records 3 slides per file and does not record click-to-reveal slides. `Climate Zones (TT) converted` holds the result (main deck, plus a copy with those 18 slides kept editable); not shared with the teacher.
+- Next task: none claimed.
+
+---
+
+## Previous handoff
+
 - Agent: Claude Code (Claude Sonnet 5.5, platform/Word)
 - Date: 2026-12-04
 - Branch: `form-floating-tables`, based on main `bac0421`.
@@ -22,17 +38,4 @@
 - Fix: `docs.unfloat_full_width_tables` (last, after the picture passes, which place pictures by where a floating table sits) removes `tblpPr` and `tblOverlap` from a table at least 90% as wide as the text line, where nothing can sit beside it. A narrower floating table keeps its position. The table's `tblpY` offset (a few points of space above) is not carried over. Tests in `test_docx_floating_tables.py` (3). Patch-notes entry added.
 - Checked: the real form converted and imported into Google Docs: the two tables are in order; the other tables were already fine. Not checked: the form in Word (no renderer here), and other floating-table documents.
 - Unresolved: not deployed.
-- Next task: none claimed.
-
----
-
-## Previous handoff
-
-- Agent: Claude Code (Claude Sonnet 5.5, platform/Word)
-- Date: 2026-12-01
-- Branch: `term-dates-one-page`, based on main `6bb0a32`.
-- Objective: the East Riding term-dates .docx is one landscape page in Word and two in Google Docs after conversion (boxes beside each other stacked).
-- Changes in `docs.py`: (1) `_side_by_side` pairs a title and a logo even when the logo, written first, is the right-hand box (the pair is made from the left box); (2) `_beside_following_table`: a box wholly right of the table under its paragraph and starting at its top becomes a second cell beside it; (3) `_release_room_held_for_boxes`: the blank lines typed under a floating box to make room for it (up to the box's height) are no longer protected, and the paragraph the box was anchored in is dropped if it held only the box (kept, slim, as the first line when the body starts with a table, which Docs always gives a blank line); (4) paragraphs we must add (cell fillers, table separators, the body's last line) are 1 pt tall (`_slim_paragraph`); box tables beside another thing have no top and bottom padding (`tight`).
-- Checked: the real file converted and imported into Google Docs is one page with the title left, logo right, key beside the spring calendar and the note beside the summer calendar (10 test uploads; trashed). 977 platform tests pass; Ruff and mypy clean.
-- Unresolved: not deployed. Only this one document was checked. Heights are tuned on it: a sheet with taller content could still spill to a second page.
 - Next task: none claimed.

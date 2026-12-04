@@ -810,3 +810,18 @@ def test_hosted_recording_needs_ffmpeg(monkeypatch):
     monkeypatch.setitem(__import__("sys").modules, "imageio_ffmpeg", None)
     monkeypatch.setattr(av.shutil, "which", lambda name: None)
     assert av.hosted_enabled() is False
+
+
+def test_a_click_to_reveal_slide_can_wait_before_each_click():
+    """Without a gap every reveal falls in the half second the effects take."""
+    shape = '<p:sp><p:nvSpPr><p:cNvPr id="4" name="Box"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr></p:sp>'
+    one = click_group(effect("entr", 0, [set_visible(4, 0)]))
+    two = click_group(effect("entr", 0, [set_visible(4, 0)]))
+    root = ET.fromstring(slide_xml(shape, one + two))
+
+    plain = av.parse_timeline(root)
+    waited = av.parse_timeline(root, click_gap_ms=2000)
+
+    starts = sorted(e.start for e in waited.effects)
+    assert starts[0] >= 2000 and starts[1] - starts[0] >= 2000
+    assert max(e.start for e in plain.effects) < 1000

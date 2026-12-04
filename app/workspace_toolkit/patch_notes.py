@@ -30,6 +30,14 @@ RELEASES: list[tuple[date, list[tuple[str, str, str]]]] = [
             ),
             (
                 FIXED,
+                "PowerPoint",
+                "Slides whose animation is saved as a video now keep the layout of their "
+                "text: it wraps inside its box, starts at the top where the box does, and "
+                "keeps the blank lines between paragraphs, instead of running off both "
+                "sides of the slide.",
+            ),
+            (
+                FIXED,
                 "Word",
                 "Forms made of one table after another no longer print on top of each "
                 "other in Google Docs. Each table now follows the one before it.",
