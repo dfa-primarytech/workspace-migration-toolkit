@@ -347,7 +347,11 @@ def _dur(ctn: Element | None) -> float:
     return float(value) if value and value.isdigit() else 0.0
 
 
-def parse_timeline(root: Element) -> Timeline:
+def parse_timeline(root: Element, click_gap_ms: float = 0.0) -> Timeline:
+    """The slide's effects in time. With `click_gap_ms`, each click waits that long
+    first: a recording of a click-to-reveal slide shows its first state, then
+    each reveal after a pause, as a presenter would click, rather than all of
+    them in the half second their effects take to play."""
     timeline = Timeline([], [], set(), 0.0, [])
     timing = root.find("p:timing", NS)
     if timing is None:
@@ -364,7 +368,12 @@ def parse_timeline(root: Element) -> Timeline:
     for group in main.findall("p:childTnLst/p:par/p:cTn", NS):
         # A click starts the next group when the last has played out.
         before = timeline.end_ms
-        _walk(group, running if before == 0 else before, timeline, top=True)
+        _walk(
+            group,
+            (running if before == 0 else before) + click_gap_ms,
+            timeline,
+            top=True,
+        )
         running = timeline.end_ms
     return timeline
 
@@ -1031,16 +1040,17 @@ def render_video(
     width: int = 1280,
     max_seconds: float = MAX_SECONDS,
     report: dict | None = None,
+    click_gap_ms: float = 0.0,
 ) -> dict:
     """Plays slide `number` of `deck` to an MP4 at `output`. Returns what it did."""
     with zipfile.ZipFile(deck) as archive:
         part = slide_part(archive, number)
         root = SafeET.fromstring(archive.read(part))
         scene = read_scene(archive, part)
-    timeline = parse_timeline(root)
+    timeline = parse_timeline(root, click_gap_ms)
     if not timeline.effects and not timeline.cues:
         raise ValueError("This slide has no animation to play.")
-    seconds = min(max_seconds, timeline.end_ms / 1000 + 0.5)
+    seconds = min(max_seconds, timeline.end_ms / 1000 + (1.5 if click_gap_ms else 0.5))
     player = Player(scene, timeline, width)
     frames = int(seconds * fps)
     with tempfile.TemporaryDirectory() as work:
@@ -1417,6 +1427,9 @@ def main(argv: list[str] | None = None) -> None:
     render_cmd.add_argument("--width", type=int, default=1280)
     render_cmd.add_argument("--max-seconds", type=float, default=MAX_SECONDS)
     render_cmd.add_argument(
+        "--click-gap", type=float, default=0.0, help="seconds to wait before each click"
+    )
+    render_cmd.add_argument(
         "--png-at", default="", help="comma-separated seconds: save a still of each"
     )
 
@@ -1433,6 +1446,12 @@ def main(argv: list[str] | None = None) -> None:
     attach_cmd.add_argument("presentation", help="the converted Slides deck's id")
     attach_cmd.add_argument("folder", help="the conversion folder's id")
     attach_cmd.add_argument("--slides", default="auto", help="'auto' or numbers such as 6,9")
+    attach_cmd.add_argument(
+        "--click-gap",
+        type=float,
+        default=0.0,
+        help="seconds to wait before each click, for click-to-reveal slides (0: none)",
+    )
     attach_cmd.add_argument(
         "--recordings-dir",
         type=Path,
@@ -1466,7 +1485,13 @@ def main(argv: list[str] | None = None) -> None:
             async with httpx.AsyncClient(timeout=300) as client:
                 google = Google(os.environ["GOOGLE_ACCESS_TOKEN"], client)
                 summary, notes = await attach(
-                    google, args.presentation, args.folder, args.deck, slides, recordings=recordings
+                    google,
+                    args.presentation,
+                    args.folder,
+                    args.deck,
+                    slides,
+                    recordings=recordings,
+                    render=functools.partial(render_video, click_gap_ms=args.click_gap * 1000),
                 )
                 print(
                     json.dumps(
@@ -1497,6 +1522,7 @@ def main(argv: list[str] | None = None) -> None:
                 fps=args.fps,
                 width=args.width,
                 max_seconds=args.max_seconds,
+                click_gap_ms=args.click_gap * 1000,
             ),
             indent=2,
         )
