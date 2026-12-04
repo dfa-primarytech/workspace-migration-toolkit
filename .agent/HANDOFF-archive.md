@@ -8,6 +8,18 @@ PR descriptions have the same detail in full.
 ---
 
 - Agent: Claude Code (Claude Sonnet 5.5, platform/Word)
+- Date: 2026-12-04
+- Branch: `form-floating-tables`, based on main `bac0421`.
+- Objective: a council referral form (.docx, a run of floating tables) printed its first two tables on top of each other in Google Docs, and the converter did not help.
+- Cause: Word floats each table (`w:tblpPr`, own `tblpY`) and stacks them; Docs places each at its offset from where the previous began, so they overlap. The converter left the source's own floating tables alone.
+- Fix: `docs.unfloat_full_width_tables` (last, after the picture passes, which place pictures by where a floating table sits) removes `tblpPr` and `tblOverlap` from a table at least 90% as wide as the text line, where nothing can sit beside it. A narrower floating table keeps its position. The table's `tblpY` offset (a few points of space above) is not carried over. Tests in `test_docx_floating_tables.py` (3). Patch-notes entry added.
+- Checked: the real form converted and imported into Google Docs: the two tables are in order; the other tables were already fine. Not checked: the form in Word (no renderer here), and other floating-table documents.
+- Unresolved: not deployed.
+- Next task: none claimed.
+
+---
+
+- Agent: Claude Code (Claude Sonnet 5.5, platform/Word)
 - Date: 2026-12-01
 - Branch: `term-dates-one-page`, based on main `6bb0a32`.
 - Objective: the East Riding term-dates .docx is one landscape page in Word and two in Google Docs after conversion (boxes beside each other stacked).
