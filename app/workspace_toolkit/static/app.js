@@ -203,6 +203,7 @@ $('logout').addEventListener('click', async () => { try { await request('/auth/l
 request('/api/session').then(s => {
   session = s;
   $('signin').hidden = s.signedIn; $('logout').hidden = !s.signedIn; $('workspace').hidden = !s.signedIn; $('pick-drive').hidden = !s.pickerEnabled;
+  $('macros-note').hidden = !s.signedIn || !!s.scripts;
   $('limit').textContent = s.maxUploadBytes ? `Up to ${Math.round(s.maxUploadBytes / 1024 / 1024)} MB each.` : '';
   if (!s.signedIn && !s.configured) $('status').textContent = 'Google sign-in needs to be configured by the application owner.';
   // Sign-in is limited to staff domains on the hosted app (auth.check_account).

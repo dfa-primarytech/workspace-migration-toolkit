@@ -7,6 +7,17 @@ PR descriptions have the same detail in full.
 
 ---
 
+- Agent: Claude Code (Claude Sonnet 5.5, platform/Word)
+- Date: 2026-12-01
+- Branch: `term-dates-legend-box`, based on main `bad379c`.
+- Objective: a school's East Riding term-dates .docx lost the box on its right-hand side, in a plain Google import and in our conversion.
+- Cause: the box (a key made of a table, in a text box) was judged empty. `docs.is_empty_box` looked only at the box's paragraphs, and Word ends a table with an empty paragraph, so the box was detached and dropped. Google's own import kept it (on the left); ours lost it.
+- Fix: `is_empty_box` treats any block that is not a paragraph (a table, a content control) as content. Test `test_a_box_holding_only_a_table_is_still_converted`. Patch-notes entry added.
+- Checked: the real file through `docs.render_path`, uploaded to Drive and opened in Google Docs: the key is back, to the right of the autumn calendar. The logo box still lands top-left and the document runs to three pages in the stacked layout; not looked at further.
+- Unresolved: not deployed.
+- Next task: none claimed.
+
+---
 - Agent: Claude Code (Claude Sonnet 5.5, platform/Publisher)
 - Date: 2026-11-30
 - Branch: `westcliffe-layout-fixes`, based on `fix-arc-rotate-units` (PR #211, open: the arc-rotation fix is needed for the quiz booklets to convert at all).

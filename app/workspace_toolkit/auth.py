@@ -65,7 +65,7 @@ class Auth:
             path="/",
         )
 
-    def start(self) -> tuple[str, dict]:
+    def start(self, scripts: bool = False) -> tuple[str, dict]:
         if not self.settings.oauth_ready:
             raise ToolkitError("auth_unconfigured", "Google sign-in has not been configured.", 503)
         state, verifier = secrets.token_urlsafe(32), secrets.token_urlsafe(64)
@@ -79,7 +79,11 @@ class Auth:
                 "client_id": self.settings.client_id,
                 "redirect_uri": self.settings.redirect_uri,
                 "response_type": "code",
-                "scope": f"{SCOPE} {SCRIPT_SCOPE}"
+                # Apps Script is a sensitive scope: asking for it shows every new
+                # person Google's "hasn't verified this app" screen. Only a person
+                # converting a workbook with macros asks for it, by choosing to.
+                "scope": SCOPE
+                + (f" {SCRIPT_SCOPE}" if scripts else "")
                 + (f" {IDENTITY_SCOPE}" if self.settings.allowed_domains else ""),
                 "state": state,
                 "code_challenge": challenge,
