@@ -23,6 +23,13 @@ RELEASES: list[tuple[date, list[tuple[str, str, str]]]] = [
         [
             (
                 FIXED,
+                "Word (.doc)",
+                "A .doc that is really a web page saved with a Word name (exam-board "
+                "tools such as ExamBuilder do this) now converts, with its tables and "
+                'pictures, instead of being refused as "not a valid .doc file".',
+            ),
+            (
+                FIXED,
                 "All files",
                 "Signing in no longer shows Google's \"hasn't verified this app\" warning. "
                 "Only workbooks with macros need an extra permission, which you now give "

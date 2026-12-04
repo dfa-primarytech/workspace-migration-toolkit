@@ -1,5 +1,19 @@
 # Handoff
 
+- Agent: Claude Code (Claude Sonnet 5.5, platform/Word)
+- Date: 2026-12-04
+- Branch: `doc-saved-web-page`, based on main `aba486f`.
+- Objective: a St Mary's teacher could not convert an OCR exam paper exported as `.doc` (ticket 662136): "not a valid .doc file".
+- Cause: the exam tool (ExamBuilder) writes a web archive (MIME `multipart/related`: HTML plus pictures) with a `.doc` name; Word opens it. `doc.analyse` accepted only OLE compound files.
+- Fix: in `doc.analyse` (in the worker sandbox) a non-OLE file that is a web archive or plain HTML is rewritten in place as one self-contained HTML page (pictures matched by Content-Location or cid and inlined as data URIs; Word's header/footer part left out). The manifest has `webPage`; `doc.convert` then sends it to Google as `text/html`, and the report says it is a web page (`doc_web_page`). Tests in `test_doc_web_page.py` (5).
+- Checked: the real file through `doc.analyse`, uploaded to Drive and converted by Google: text, six tables and the logo came through (test doc trashed). Not looked at in the editor for layout; the footer ("Page x of y") is dropped.
+- Unresolved: not deployed.
+- Next task: none claimed.
+
+---
+
+## Previous handoff
+
 - Agent: Claude Code (Claude Sonnet 5.5, platform/UI)
 - Date: 2026-12-04
 - Branch: `sign-in-without-sensitive-scope`, based on main `65b965d`.
@@ -24,18 +38,4 @@
 - Also added: `parse_timeline(root, click_gap_ms)` / `render_video(click_gap_ms=)` and `attach --click-gap SECONDS`: a click-to-reveal slide's recording waits before each click (without it every reveal falls inside the half second the effects take, so the video was a half-second black clip). Used with 3 s on the deck's 18 click-to-reveal slides (those with effects but under 20), run by hand with `attach`; the hosted service does not do this.
 - Lesson: a deck's recorded videos live in the job's `... - reports` folder. Trashing that folder trashes the videos the deck plays. They were moved beside the decks (`Climate Zones (TT) converted`, `Chaplaincy Advent hymns converted`) before the reports folders were trashed again.
 - Unresolved: not deployed; the live service still records 3 slides per file and does not record click-to-reveal slides. `Climate Zones (TT) converted` holds the result (main deck, plus a copy with those 18 slides kept editable); not shared with the teacher.
-- Next task: none claimed.
-
----
-
-## Previous handoff
-
-- Agent: Claude Code (Claude Sonnet 5.5, platform/Word)
-- Date: 2026-12-04
-- Branch: `form-floating-tables`, based on main `bac0421`.
-- Objective: a council referral form (.docx, a run of floating tables) printed its first two tables on top of each other in Google Docs, and the converter did not help.
-- Cause: Word floats each table (`w:tblpPr`, own `tblpY`) and stacks them; Docs places each at its offset from where the previous began, so they overlap. The converter left the source's own floating tables alone.
-- Fix: `docs.unfloat_full_width_tables` (last, after the picture passes, which place pictures by where a floating table sits) removes `tblpPr` and `tblOverlap` from a table at least 90% as wide as the text line, where nothing can sit beside it. A narrower floating table keeps its position. The table's `tblpY` offset (a few points of space above) is not carried over. Tests in `test_docx_floating_tables.py` (3). Patch-notes entry added.
-- Checked: the real form converted and imported into Google Docs: the two tables are in order; the other tables were already fine. Not checked: the form in Word (no renderer here), and other floating-table documents.
-- Unresolved: not deployed.
 - Next task: none claimed.
